@@ -3,10 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-export const VERSION = "1.0.0";
+export const VERSION = "2.0.0";
 export const CONFIG_DIR = path.join(os.homedir(), ".dernon");
 export const CONFIG_PATH = path.join(CONFIG_DIR, "config.json");
 export const SESSIONS_DIR = path.join(CONFIG_DIR, "sessions");
+export const PROJECTS_DIR = path.join(CONFIG_DIR, "projects");
 
 export const DEFAULT_CLOUD_URL = "https://dernon.com/api/v1";
 
@@ -19,6 +20,7 @@ export const MODEL_TIERS = {
 function ensureDirs() {
   fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
   fs.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(PROJECTS_DIR, { recursive: true, mode: 0o700 });
 }
 
 export function loadConfig() {
@@ -29,6 +31,8 @@ export function loadConfig() {
     tier: "core",
     userName: os.userInfo().username || "Developer",
     autoApproveEdits: false,
+    autoVerify: true,
+    planMode: false,
   };
   try {
     if (fs.existsSync(CONFIG_PATH)) {
@@ -49,6 +53,8 @@ export function saveConfig(cfg) {
     tier: cfg.tier || "core",
     userName: cfg.userName || os.userInfo().username || "Developer",
     autoApproveEdits: Boolean(cfg.autoApproveEdits),
+    autoVerify: cfg.autoVerify !== false,
+    planMode: Boolean(cfg.planMode),
   };
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(toWrite, null, 2) + "\n", { mode: 0o600 });
   try {
@@ -84,6 +90,42 @@ export function loadProjectMemory(cwd) {
     }
   }
   return null;
+}
+
+// ---- Cloud Project Brain Binding (per workspace directory) ----
+function projectBindingPath(cwd) {
+  ensureDirs();
+  const hash = crypto.createHash("sha256").update(path.resolve(cwd)).digest("hex").slice(0, 16);
+  return path.join(PROJECTS_DIR, `${hash}.json`);
+}
+
+export function loadBoundProject(cwd) {
+  const p = projectBindingPath(cwd);
+  if (!fs.existsSync(p)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(p, "utf8"));
+    return data && data.id ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBoundProject(cwd, project) {
+  const p = projectBindingPath(cwd);
+  if (!project) {
+    try {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } catch {}
+    return;
+  }
+  const clean = {
+    id: String(project.id),
+    name: String(project.name || "Project"),
+    instructions: String(project.instructions || "").slice(0, 2000),
+    notes: String(project.notes || "").slice(0, 16000),
+    syncedAt: Date.now(),
+  };
+  fs.writeFileSync(p, JSON.stringify(clean, null, 2), { mode: 0o600 });
 }
 
 // ---- Session Persistence for Recent Activity & /resume ----

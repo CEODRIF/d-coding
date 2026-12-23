@@ -2,13 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
 import { C, renderDiff, renderToolBadge } from "./ui.js";
+import { recordFileBeforeEdit } from "./checkpoints.js";
+import { verifyFile } from "./verify.js";
+import { callMcpServer } from "./commands.js";
 
 const IGNORE_DIRS = new Set([
   "node_modules", ".git", ".next", "dist", "build", ".venv", "venv",
   "__pycache__", ".cache", ".turbo", "target", "coverage", ".wrangler",
 ]);
 
-export const TOOL_SCHEMAS = [
+export const READ_ONLY_TOOL_SCHEMAS = [
   {
     type: "function",
     function: {
@@ -57,8 +60,42 @@ export const TOOL_SCHEMAS = [
   {
     type: "function",
     function: {
+      name: "web_fetch",
+      description: "Fetch plain text content from a public HTTP/HTTPS documentation URL.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "Public https:// URL to fetch" },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "mcp_call",
+      description: "Invoke a tool or list tools on an MCP server configured in .dernon/mcp.json.",
+      parameters: {
+        type: "object",
+        properties: {
+          server: { type: "string", description: "Server name from .dernon/mcp.json" },
+          method: { type: "string", description: "MCP method: 'tools/list' or 'tools/call'" },
+          params: { type: "object", description: "Parameters for tools/call (e.g. { name, arguments })" },
+        },
+        required: ["server", "method"],
+      },
+    },
+  },
+];
+
+export const TOOL_SCHEMAS = [
+  ...READ_ONLY_TOOL_SCHEMAS,
+  {
+    type: "function",
+    function: {
       name: "edit_file",
-      description: "Replace an exact substring in an existing file. Always read the file first.",
+      description: "Replace an exact substring in an existing file. Always read the file first. Automatically snapshots a checkpoint and runs syntax/web verification.",
       parameters: {
         type: "object",
         properties: {
@@ -74,7 +111,7 @@ export const TOOL_SCHEMAS = [
     type: "function",
     function: {
       name: "write_file",
-      description: "Create a new file or completely overwrite an existing file.",
+      description: "Create a new file or completely overwrite an existing file. Automatically snapshots a checkpoint and runs syntax/web verification.",
       parameters: {
         type: "object",
         properties: {
@@ -102,14 +139,18 @@ export const TOOL_SCHEMAS = [
   {
     type: "function",
     function: {
-      name: "web_fetch",
-      description: "Fetch plain text content from a public HTTP/HTTPS documentation URL.",
+      name: "spawn_subagents",
+      description: "Run up to 3 read-only research/audit sub-agents in parallel to inspect different parts of the codebase simultaneously.",
       parameters: {
         type: "object",
         properties: {
-          url: { type: "string", description: "Public https:// URL to fetch" },
+          tasks: {
+            type: "array",
+            items: { type: "string" },
+            description: "1 to 3 focused investigation prompts to run concurrently",
+          },
         },
-        required: ["url"],
+        required: ["tasks"],
       },
     },
   },
@@ -134,7 +175,7 @@ function walkTree(dir, root, maxDepth, depth = 0, out = []) {
   }
   entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
   for (const e of entries) {
-    if (IGNORE_DIRS.has(e.name) || (e.name.startsWith(".") && e.name !== ".env.example")) continue;
+    if (IGNORE_DIRS.has(e.name) || (e.name.startsWith(".") && e.name !== ".env.example" && e.name !== ".dernon")) continue;
     const full = path.join(dir, e.name);
     const rel = path.relative(root, full);
     out.push(e.isDirectory() ? `${rel}/` : rel);
@@ -178,13 +219,17 @@ function searchRecursive(dir, root, regex, matches = []) {
   return matches;
 }
 
-export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
+export async function executeTool(name, args, ctx) {
+  const { cwd, cfg, askConfirm, checkpoint, planMode, runSubagents, silent } = ctx;
   const a = args && typeof args === "object" ? args : {};
+  const log = (s) => {
+    if (!silent) console.log(s);
+  };
 
   if (name === "list_dir") {
     const target = safePath(cwd, a.path || ".");
     const depth = Math.max(1, Math.min(Number(a.depth) || 2, 3));
-    console.log(renderToolBadge("List", a.path || "."));
+    log(renderToolBadge("List", a.path || "."));
     const items = walkTree(target, cwd, depth);
     return items.length ? items.join("\n") : "(empty directory)";
   }
@@ -192,7 +237,7 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
   if (name === "read_file") {
     const target = safePath(cwd, a.path);
     const rel = path.relative(cwd, target);
-    console.log(renderToolBadge("Read", rel));
+    log(renderToolBadge("Read", rel));
     if (!fs.existsSync(target)) return `Error: File not found: ${rel}`;
     const raw = fs.readFileSync(target, "utf8");
     const lines = raw.split("\n");
@@ -206,7 +251,7 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
   if (name === "search_files") {
     const target = safePath(cwd, a.path || ".");
     const q = String(a.query || "").trim();
-    console.log(renderToolBadge("Search", q));
+    log(renderToolBadge("Search", q));
     if (!q) return "Error: Empty search query.";
     let re;
     try {
@@ -218,10 +263,26 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
     return hits.length ? hits.join("\n") : "No matches found.";
   }
 
+  if (name === "mcp_call") {
+    const server = String(a.server || "").trim();
+    const method = String(a.method || "tools/list").trim();
+    log(renderToolBadge("MCP", `${server} · ${method}`));
+    return await callMcpServer(cwd, server, method, a.params || {});
+  }
+
+  if (name === "spawn_subagents") {
+    const tasks = Array.isArray(a.tasks) ? a.tasks.map(String).filter(Boolean).slice(0, 3) : [];
+    if (!tasks.length) return "Error: Provide 1 to 3 sub-agent tasks.";
+    if (typeof runSubagents !== "function") return "Error: Sub-agents cannot be nested.";
+    log(renderToolBadge("Parallel", `${tasks.length} sub-agents`));
+    return await runSubagents(tasks);
+  }
+
   if (name === "edit_file") {
+    if (planMode) return "Blocked: Plan Mode is active. Present your plan first — the user will run /execute to apply edits.";
     const target = safePath(cwd, a.path);
     const rel = path.relative(cwd, target);
-    console.log(renderToolBadge("Edit", rel));
+    log(renderToolBadge("Edit", rel));
     if (!fs.existsSync(target)) return `Error: File not found: ${rel}`;
     const current = fs.readFileSync(target, "utf8");
     const oldText = String(a.old_text ?? "");
@@ -230,7 +291,7 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
       return `Error: Could not find exact old_text in ${rel}. Read the file first and match whitespace exactly.`;
     }
     const updated = current.replace(oldText, newText);
-    console.log(renderDiff(rel, current, updated));
+    log(renderDiff(rel, current, updated));
 
     if (!cfg.autoApproveEdits) {
       const choice = await askConfirm(`Apply edit to ${rel}? [y] Yes / [n] No / [a] Always allow edits: `);
@@ -240,19 +301,35 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
         return `User rejected edit to ${rel}.`;
       }
     }
+    recordFileBeforeEdit(checkpoint, target, rel);
     fs.writeFileSync(target, updated, "utf8");
-    console.log(`${C.green}✓ Updated ${rel}${C.reset}`);
-    return `Successfully edited ${rel}.`;
+    log(`${C.green}✓ Updated ${rel}${C.reset}`);
+
+    let verifyNote = "";
+    if (cfg.autoVerify !== false) {
+      const v = verifyFile(cwd, target, rel);
+      if (v.checker) {
+        if (v.ok) {
+          log(`${C.brandDim}  ✓ Auto-verify (${v.checker}): ${v.summary}${C.reset}`);
+          verifyNote = `\n[Auto-verify ${v.checker}: ${v.summary}]`;
+        } else {
+          log(`${C.red}  ✗ Auto-verify failed (${v.checker}): ${v.error}${C.reset}`);
+          verifyNote = `\n[AUTO-VERIFY FAILED (${v.checker})]: ${v.error}\nFix this error immediately before finishing.`;
+        }
+      }
+    }
+    return `Successfully edited ${rel}.${verifyNote}`;
   }
 
   if (name === "write_file") {
+    if (planMode) return "Blocked: Plan Mode is active. Present your plan first — the user will run /execute to write files.";
     const target = safePath(cwd, a.path);
     const rel = path.relative(cwd, target);
     const existed = fs.existsSync(target);
     const prev = existed ? fs.readFileSync(target, "utf8") : "";
     const content = String(a.content ?? "");
-    console.log(renderToolBadge(existed ? "Overwrite" : "Create", rel));
-    console.log(renderDiff(rel, prev, content));
+    log(renderToolBadge(existed ? "Overwrite" : "Create", rel));
+    log(renderDiff(rel, prev, content));
 
     if (!cfg.autoApproveEdits) {
       const choice = await askConfirm(`${existed ? "Overwrite" : "Create"} ${rel}? [y] Yes / [n] No / [a] Always allow edits: `);
@@ -262,19 +339,35 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
         return `User rejected writing ${rel}.`;
       }
     }
+    recordFileBeforeEdit(checkpoint, target, rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, content, "utf8");
-    console.log(`${C.green}✓ Wrote ${rel}${C.reset}`);
-    return `Successfully wrote ${rel} (${content.length} bytes).`;
+    log(`${C.green}✓ Wrote ${rel}${C.reset}`);
+
+    let verifyNote = "";
+    if (cfg.autoVerify !== false) {
+      const v = verifyFile(cwd, target, rel);
+      if (v.checker) {
+        if (v.ok) {
+          log(`${C.brandDim}  ✓ Auto-verify (${v.checker}): ${v.summary}${C.reset}`);
+          verifyNote = `\n[Auto-verify ${v.checker}: ${v.summary}]`;
+        } else {
+          log(`${C.red}  ✗ Auto-verify failed (${v.checker}): ${v.error}${C.reset}`);
+          verifyNote = `\n[AUTO-VERIFY FAILED (${v.checker})]: ${v.error}\nFix this error immediately before finishing.`;
+        }
+      }
+    }
+    return `Successfully wrote ${rel} (${content.length} bytes).${verifyNote}`;
   }
 
   if (name === "run_command") {
+    if (planMode) return "Blocked: Plan Mode is active (read-only). Run /execute to permit shell commands.";
     const cmd = String(a.command || "").trim();
-    console.log(renderToolBadge("Bash", cmd));
+    log(renderToolBadge("Bash", cmd));
     if (!cmd) return "Error: Empty command.";
     const risky = /\b(rm\s+-rf|mkfs|dd\s+if=|shutdown|reboot|git\s+push\s+--force|git\s+reset\s+--hard)\b/i.test(cmd);
     if (risky) {
-      console.log(`${C.amber}Warning: Potentially destructive command.${C.reset}`);
+      log(`${C.amber}Warning: Potentially destructive command.${C.reset}`);
     }
     const choice = await askConfirm(`Run command? [y] Yes / [n] No: `);
     if (choice !== "y") return "User rejected running command.";
@@ -287,23 +380,23 @@ export async function executeTool(name, args, { cwd, cfg, askConfirm }) {
         stdio: ["ignore", "pipe", "pipe"],
       });
       const trimmed = String(output || "").trim();
-      if (trimmed) console.log(`${C.faint}${trimmed.slice(0, 800)}${trimmed.length > 800 ? "\n…" : ""}${C.reset}`);
+      if (trimmed) log(`${C.faint}${trimmed.slice(0, 800)}${trimmed.length > 800 ? "\n…" : ""}${C.reset}`);
       return trimmed.slice(0, 12000) || "(command succeeded with no output)";
     } catch (err) {
       const out = `${err.stdout || ""}\n${err.stderr || err.message || ""}`.trim();
-      console.log(`${C.red}Command exited with code ${err.status ?? 1}${C.reset}`);
+      log(`${C.red}Command exited with code ${err.status ?? 1}${C.reset}`);
       return `Exit code ${err.status ?? 1}:\n${out.slice(0, 10000)}`;
     }
   }
 
   if (name === "web_fetch") {
     const url = String(a.url || "").trim();
-    console.log(renderToolBadge("Fetch", url));
+    log(renderToolBadge("Fetch", url));
     if (!/^https?:\/\//i.test(url)) return "Error: URL must start with http:// or https://";
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10_000);
-      const res = await fetch(url, { signal: ctrl.signal, headers: { "user-agent": "DernonCode/1.0" } });
+      const res = await fetch(url, { signal: ctrl.signal, headers: { "user-agent": "D-CODING/2.0" } });
       clearTimeout(timer);
       if (!res.ok) return `HTTP ${res.status} fetching ${url}`;
       const raw = await res.text();

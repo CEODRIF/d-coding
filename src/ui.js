@@ -106,18 +106,25 @@ function pixelMascotLines() {
   return rows;
 }
 
-// Render the signature Claude Code v2.0.0-style 2-column dashboard for Dernon Code!
-export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile }) {
+export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile, cloudProject }) {
   const cols = Math.min(Math.max(process.stdout.columns || 86, 68), 96);
   const inner = cols - 2;
   const leftW = Math.max(30, Math.floor(inner * 0.44));
-  const rightW = inner - leftW - 1; // 1 col for vertical divider
+  const rightW = inner - leftW - 1;
 
   const userName = (cfg.userName || "Developer").split(/\s+/)[0];
   const mascot = pixelMascotLines();
   const modelLine = truncate(activeModelLabel(cfg), leftW - 4);
   const cwdLine = shortenPath(cwd, leftW - 4);
-  const memLine = memoryFile ? `Memory: ${memoryFile}` : cfg.apiKey ? "Connected · Ready" : "Run /login to connect";
+  const statusBits = [];
+  if (cloudProject?.name) statusBits.push(`Brain: ${cloudProject.name}`);
+  else if (memoryFile) statusBits.push(`Memory: ${memoryFile}`);
+  if (cfg.planMode) statusBits.push("PLAN");
+  const memLine = statusBits.length
+    ? statusBits.join(" · ")
+    : cfg.apiKey
+      ? "Auto-Verify ON · Ready"
+      : "Run /login to connect";
 
   const leftRows = [
     "",
@@ -145,19 +152,19 @@ export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile }) {
     actRows.push(` ${C.faint}... /resume for more${C.reset}`);
   } else {
     actRows.push(` ${C.muted}No recent sessions yet${C.reset}`);
-    actRows.push(` ${C.faint}Start coding below — sessions save${C.reset}`);
-    actRows.push(` ${C.faint}automatically for /resume.${C.reset}`);
+    actRows.push(` ${C.faint}Checkpoints & auto-verify active${C.reset}`);
+    actRows.push(` ${C.faint}automatically on every edit.${C.reset}`);
     actRows.push("");
     actRows.push("");
   }
 
-  // Right bottom: What's new
+  // Right bottom: What's new in v2.0
   const newsRows = [
-    ` ${C.bold}${C.brandBright}What's new${C.reset}`,
-    ` ${C.text}/review${C.muted} for AI security & diff review${C.reset}`,
-    ` ${C.text}/model${C.muted}  to switch Lite, Core & Max${C.reset}`,
-    ` ${C.text}/init${C.muted}   to generate DERNON.md memory${C.reset}`,
-    ` ${C.faint}... /help for all commands${C.reset}`,
+    ` ${C.bold}${C.brandBright}What's new in v2.0${C.reset}`,
+    ` ${C.text}/undo${C.muted}    instant checkpoint rollback${C.reset}`,
+    ` ${C.text}/plan${C.muted}    safe plan mode & colored diff${C.reset}`,
+    ` ${C.text}/voice${C.muted}   voice-to-code (AR/Darija/FR/EN)${C.reset}`,
+    ` ${C.text}/project${C.muted} sync dernon.com Project Brain${C.reset}`,
   ];
 
   const dividerRight = `${C.border}${"┈".repeat(rightW)}${C.reset}`;
@@ -221,14 +228,42 @@ export function startSpinner(label = "Thinking") {
   };
 }
 
-// Colored unified-style diff preview for edit_file / write_file
+// Claude-style 5-hour session + Weekly usage bars (zero raw token counts!)
+export function renderUsageBars(quota) {
+  if (!quota) return `${C.muted}Usage information unavailable.${C.reset}`;
+  if (quota.unlimited) {
+    return `\n${C.bold}${C.brandBright}Plan usage limits${C.reset}\n  ${C.green}Unlimited active${C.reset} ${C.muted}— no 5-hour or weekly caps.${C.reset}\n`;
+  }
+  const fmtReset = (ts) => {
+    if (!ts || ts <= Date.now()) return "Starts when you send a message";
+    const diff = Math.max(60000, ts - Date.now());
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor((diff % 86400000) / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    if (d > 0) return `Resets in ${d}d ${h}h`;
+    return h > 0 ? `Resets in ${h}h ${m}m` : `Resets in ${m}m`;
+  };
+  const makeBar = (pct) => {
+    const p = Math.max(0, Math.min(100, Number(pct) || 0));
+    const width = 26;
+    const filled = Math.round((p / 100) * width);
+    const color = p >= 100 ? C.red : p >= 80 ? C.amber : C.brand;
+    return `${color}${"█".repeat(filled)}${C.faint}${"░".repeat(width - filled)}${C.reset} ${C.bold}${p}%${C.reset} ${C.muted}used${C.reset}`;
+  };
+  return [
+    "",
+    `${C.bold}${C.brandBright}Plan usage limits${C.reset}`,
+    `  ${C.text}Current session${C.reset} ${C.faint}(5-hour)${C.reset}  ${makeBar(quota.sessionPct)}  ${C.muted}${fmtReset(quota.sessionResetAt)}${C.reset}`,
+    `  ${C.text}Weekly limits${C.reset}   ${C.faint}(7-day) ${C.reset}  ${makeBar(quota.weeklyPct)}  ${C.muted}${fmtReset(quota.weeklyResetAt)}${C.reset}`,
+    "",
+  ].join("\n");
+}
+
+// Upgraded colored unified diff preview with line numbers & +N/-M stats
 export function renderDiff(filePath, oldText, newText) {
   const oldLines = String(oldText || "").split("\n");
   const newLines = String(newText || "").split("\n");
-  const header = `${C.bold}${C.cyan}─── ${filePath}${C.reset}`;
-  const lines = [header];
 
-  // Find changed span cleanly
   let start = 0;
   while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) start++;
   let endOld = oldLines.length - 1;
@@ -238,30 +273,39 @@ export function renderDiff(filePath, oldText, newText) {
     endNew--;
   }
 
+  const removedCount = Math.max(0, endOld - start + 1);
+  const addedCount = Math.max(0, endNew - start + 1);
+  const header =
+    `${C.bold}${C.cyan}─── ${filePath}${C.reset} ` +
+    `${C.green}+${addedCount}${C.reset} ${C.red}-${removedCount}${C.reset}`;
+  const lines = [header];
+
   const ctxStart = Math.max(0, start - 2);
   const ctxEndOld = Math.min(oldLines.length - 1, endOld + 2);
   const ctxEndNew = Math.min(newLines.length - 1, endNew + 2);
 
   lines.push(`${C.faint}@@ -${ctxStart + 1},${Math.max(0, ctxEndOld - ctxStart + 1)} +${ctxStart + 1},${Math.max(0, ctxEndNew - ctxStart + 1)} @@${C.reset}`);
 
+  const ln = (n) => String(n).padStart(4, " ");
+
   for (let i = ctxStart; i < start; i++) {
-    lines.push(`${C.faint}  ${oldLines[i]}${C.reset}`);
+    lines.push(`${C.faint}${ln(i + 1)}   ${oldLines[i]}${C.reset}`);
   }
   const maxShow = 28;
   let shown = 0;
   for (let i = start; i <= endOld; i++) {
-    if (shown++ < maxShow) lines.push(`${C.red}- ${oldLines[i]}${C.reset}`);
+    if (shown++ < maxShow) lines.push(`${C.red}${ln(i + 1)} - ${oldLines[i]}${C.reset}`);
   }
-  if (endOld - start + 1 > maxShow) lines.push(`${C.faint}  … (${endOld - start + 1 - maxShow} more removed lines)${C.reset}`);
+  if (removedCount > maxShow) lines.push(`${C.faint}       … (${removedCount - maxShow} more removed lines)${C.reset}`);
 
   shown = 0;
   for (let i = start; i <= endNew; i++) {
-    if (shown++ < maxShow) lines.push(`${C.green}+ ${newLines[i]}${C.reset}`);
+    if (shown++ < maxShow) lines.push(`${C.green}${ln(i + 1)} + ${newLines[i]}${C.reset}`);
   }
-  if (endNew - start + 1 > maxShow) lines.push(`${C.faint}  … (${endNew - start + 1 - maxShow} more added lines)${C.reset}`);
+  if (addedCount > maxShow) lines.push(`${C.faint}       … (${addedCount - maxShow} more added lines)${C.reset}`);
 
   for (let i = endNew + 1; i <= ctxEndNew; i++) {
-    lines.push(`${C.faint}  ${newLines[i]}${C.reset}`);
+    lines.push(`${C.faint}${ln(i + 1)}   ${newLines[i]}${C.reset}`);
   }
   return lines.join("\n");
 }
@@ -290,17 +334,13 @@ export function renderMarkdown(md) {
     }
 
     let line = raw;
-    // Headings
     const h = line.match(/^(#{1,3})\s+(.*)$/);
     if (h) {
       out.push(`${C.bold}${C.brandBright}${h[2]}${C.reset}`);
       continue;
     }
-    // Inline code
     line = line.replace(/`([^`]+)`/g, (_, code) => `${C.brandBright}${code}${C.reset}`);
-    // Bold
     line = line.replace(/\*\*([^*]+)\*\*/g, (_, txt) => `${C.bold}${C.text}${txt}${C.reset}`);
-    // Bullet points
     line = line.replace(/^(\s*)[-*]\s+/, `$1${C.brand}•${C.reset} `);
     out.push(line);
   }

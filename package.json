@@ -1,7 +1,7 @@
 {
   "name": "d-coding",
-  "version": "1.0.0",
-  "description": "D-CODING — Autonomous terminal coding partner powered exclusively by Dernon Corporation.",
+  "version": "2.0.0",
+  "description": "D-CODING v2 — Autonomous terminal coding partner with checkpoints, auto-verify, plan mode, parallel agents, voice-to-code, and cloud Project Brain sync by Dernon Corporation.",
   "type": "module",
   "license": "MIT",
   "bin": {
