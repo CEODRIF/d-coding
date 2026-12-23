@@ -1,40 +1,37 @@
 # D-CODING
 
-Autonomous terminal coding partner powered exclusively by **Dernon Corporation**.
+Autonomous terminal coding partner by **Dernon Corporation** (`dernon.com/d-coding`).
 
-Zero external runtime dependencies. Connects directly to your private **Dernon Cloud** account over encrypted HTTPS with diff-verified edits, autonomous test verification, and persistent project memory (`DERNON.md`).
+## Native Install
+
+### macOS, Linux, WSL
+```bash
+curl -fsSL https://dernon.com/install.sh | bash
+```
+
+### Windows PowerShell
+```powershell
+irm https://dernon.com/install.ps1 | iex
+```
+
+### Windows CMD
+```cmd
+curl -fsSL https://dernon.com/install.cmd -o install.cmd && install.cmd && del install.cmd
+```
 
 ## Quick Start
 
 ```bash
-npx github:CEODRIF/d-coding
-```
-
-Or install globally:
-
-```bash
-npm install -g github:CEODRIF/d-coding
 d-coding
 ```
 
-## Connect Your Account
+Inside D-CODING, run `/login` and paste your personal Dernon API key from **https://dernon.com/app → Settings → API Keys**.
 
-1. Open [dernon.com/app](https://dernon.com/app) -> **Settings -> API Keys** and create a personal API key (`dn_live_...`).
-2. Inside `d-coding`, run:
-   ```
-   /login
-   ```
+## Slash Commands
 
-## Commands
-
-| Command | Action |
-| :--- | :--- |
-| `/login` | Connect your Dernon API Key (`~/.dernon/config.json`) |
-| `/model [lite\|core\|max]` | Switch model tier (Lite / Core / Max) |
-| `/review` | Run AI security and code quality review on current `git diff` |
-| `/init` | Generate a `DERNON.md` project memory file |
-| `/resume` | Resume a recent coding session |
-| `/diff` | Inspect current git status and diff |
-| `/auto` | Toggle auto-approval for file edits |
-| `/compact` | Compact conversation context |
-| `/clear` | Start a new session |
+- `/login` — Connect your Dernon API key
+- `/model` — Switch between Dernon Lite, Core, and Max
+- `/init` — Generate `DERNON.md` project memory
+- `/review` — AI git diff & security review
+- `/resume` — Resume a previous coding session
+- `/help` — Show all commands

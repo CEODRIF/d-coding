@@ -26,10 +26,6 @@
   ],
   "author": "Dernon Corporation <contact@dernon.com>",
   "homepage": "https://dernon.com/d-coding",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/CEODRIF/d-coding.git"
-  },
   "scripts": {
     "start": "node ./bin/d-coding.js",
     "test": "node ./test/smoke.test.js"
