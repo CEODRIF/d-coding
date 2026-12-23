@@ -15,7 +15,7 @@ const box = renderWelcomeBox({
   memoryFile: "DERNON.md",
 });
 const plainBox = stripAnsi(box);
-assert.ok(plainBox.includes("Dernon Code v1.0.0"), "Header version missing");
+assert.ok(plainBox.includes("D-CODING v1.0.0"), "Header version missing");
 assert.ok(plainBox.includes("Welcome back Drif!"), "Welcome greeting missing");
 assert.ok(plainBox.includes("Recent activity"), "Recent activity section missing");
 assert.ok(plainBox.includes("What's new"), "What's new section missing");

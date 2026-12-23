@@ -1,12 +1,12 @@
 {
-  "name": "dernon-code",
+  "name": "d-coding",
   "version": "1.0.0",
-  "description": "Dernon Code — Autonomous terminal coding partner powered exclusively by Dernon Corporation.",
+  "description": "D-CODING — Autonomous terminal coding partner powered exclusively by Dernon Corporation.",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "dernon": "./bin/dernon.js",
-    "dernon-code": "./bin/dernon.js"
+    "d-coding": "./bin/d-coding.js",
+    "dcoding": "./bin/d-coding.js"
   },
   "files": [
     "bin/",
@@ -17,21 +17,21 @@
     "node": ">=18.0.0"
   },
   "keywords": [
+    "d-coding",
     "dernon",
-    "dernon-code",
     "ai",
     "coding-agent",
     "cli",
     "terminal"
   ],
   "author": "Dernon Corporation <contact@dernon.com>",
-  "homepage": "https://dernon.com/code",
+  "homepage": "https://dernon.com/d-coding",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CEODRIF/dernon-code.git"
+    "url": "https://github.com/CEODRIF/d-coding.git"
   },
   "scripts": {
-    "start": "node ./bin/dernon.js",
+    "start": "node ./bin/d-coding.js",
     "test": "node ./test/smoke.test.js"
   }
 }

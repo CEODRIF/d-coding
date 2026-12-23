@@ -32,7 +32,7 @@ function parseArgs(argv) {
 
 function printHelp() {
   console.log(`
-${C.bold}${C.brandBright}Dernon Code v${VERSION}${C.reset} ${C.muted}— Autonomous terminal coding partner by Dernon Corporation${C.reset}
+${C.bold}${C.brandBright}D-CODING v${VERSION}${C.reset} ${C.muted}— Autonomous terminal coding partner by Dernon Corporation${C.reset}
 
 ${C.bold}Slash commands:${C.reset}
   ${C.brand}/login${C.reset}                 Connect your Dernon API Key from dernon.com
@@ -52,7 +52,7 @@ ${C.bold}Slash commands:${C.reset}
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.version) {
-    console.log(`dernon-code v${VERSION}`);
+    console.log(`D-CODING v${VERSION}`);
     process.exit(0);
   }
   if (args.help) {

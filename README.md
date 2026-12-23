@@ -1,4 +1,4 @@
-# Dernon Code
+# D-CODING
 
 Autonomous terminal coding partner powered exclusively by **Dernon Corporation**.
 
@@ -7,20 +7,20 @@ Zero external runtime dependencies. Connects directly to your private **Dernon C
 ## Quick Start
 
 ```bash
-npx github:CEODRIF/dernon-code
+npx github:CEODRIF/d-coding
 ```
 
 Or install globally:
 
 ```bash
-npm install -g github:CEODRIF/dernon-code
-dernon
+npm install -g github:CEODRIF/d-coding
+d-coding
 ```
 
 ## Connect Your Account
 
 1. Open [dernon.com/app](https://dernon.com/app) -> **Settings -> API Keys** and create a personal API key (`dn_live_...`).
-2. Inside `dernon`, run:
+2. Inside `d-coding`, run:
    ```
    /login
    ```
@@ -38,7 +38,3 @@ dernon
 | `/auto` | Toggle auto-approval for file edits |
 | `/compact` | Compact conversation context |
 | `/clear` | Start a new session |
-
-## Project Memory (`DERNON.md`)
-
-Place a `DERNON.md` file in your repository root (or run `/init`) to give Dernon Code persistent project context, architecture rules, and test commands automatically on every run.

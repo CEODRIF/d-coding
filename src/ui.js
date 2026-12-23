@@ -167,7 +167,7 @@ export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile }) {
   while (leftRows.length < totalRows) leftRows.push("");
   while (rightRows.length < totalRows) rightRows.push("");
 
-  const titleLabel = ` Dernon Code v${VERSION} `;
+  const titleLabel = ` D-CODING v${VERSION} `;
   const topLeftDash = 3;
   const topRightDash = Math.max(2, inner - topLeftDash - titleLabel.length);
   const topLine =
