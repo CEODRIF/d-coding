@@ -1,7 +1,7 @@
 {
   "name": "dernon-code",
   "version": "1.0.0",
-  "description": "Dernon Code — Agentic terminal coding partner by Dernon Corporation. Works with Dernon Cloud or 100% offline local models.",
+  "description": "Dernon Code — Autonomous terminal coding partner powered exclusively by Dernon Corporation.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -22,8 +22,7 @@
     "ai",
     "coding-agent",
     "cli",
-    "terminal",
-    "local-ai"
+    "terminal"
   ],
   "author": "Dernon Corporation <contact@dernon.com>",
   "homepage": "https://dernon.com/code",

@@ -117,7 +117,7 @@ export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile }) {
   const mascot = pixelMascotLines();
   const modelLine = truncate(activeModelLabel(cfg), leftW - 4);
   const cwdLine = shortenPath(cwd, leftW - 4);
-  const memLine = memoryFile ? `Memory: ${memoryFile}` : cfg.apiKey || cfg.mode === "local" ? "Ready" : "Run /login or /local";
+  const memLine = memoryFile ? `Memory: ${memoryFile}` : cfg.apiKey ? "Connected · Ready" : "Run /login to connect";
 
   const leftRows = [
     "",
@@ -131,7 +131,7 @@ export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile }) {
     "",
     centerText(`${C.muted}${modelLine}${C.reset}`, leftW),
     centerText(`${C.faint}${cwdLine}${C.reset}`, leftW),
-    centerText(`${cfg.apiKey || cfg.mode === "local" ? C.brandDim : C.amber}${truncate(memLine, leftW - 4)}${C.reset}`, leftW),
+    centerText(`${cfg.apiKey ? C.brandDim : C.amber}${truncate(memLine, leftW - 4)}${C.reset}`, leftW),
   ];
 
   // Right top: Recent activity
@@ -155,7 +155,7 @@ export function renderWelcomeBox({ cfg, cwd, recentSessions, memoryFile }) {
   const newsRows = [
     ` ${C.bold}${C.brandBright}What's new${C.reset}`,
     ` ${C.text}/review${C.muted} for AI security & diff review${C.reset}`,
-    ` ${C.text}/local${C.muted}  for 100% offline zero-trace AI${C.reset}`,
+    ` ${C.text}/model${C.muted}  to switch Lite, Core & Max${C.reset}`,
     ` ${C.text}/init${C.muted}   to generate DERNON.md memory${C.reset}`,
     ` ${C.faint}... /help for all commands${C.reset}`,
   ];

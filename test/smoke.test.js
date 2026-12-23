@@ -97,7 +97,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 
 const state = {
-  cfg: { mode: "local", localUrl: `http://127.0.0.1:${port}/v1`, localModel: "dernon", autoApproveEdits: true },
+  cfg: { apiUrl: `http://127.0.0.1:${port}/v1`, apiKey: "dn_live_testkey", tier: "core", autoApproveEdits: true },
   cwd: tmp,
   session: { id: "test", cwd: tmp, title: "", messages: [] },
 };

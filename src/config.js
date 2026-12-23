@@ -9,7 +9,6 @@ export const CONFIG_PATH = path.join(CONFIG_DIR, "config.json");
 export const SESSIONS_DIR = path.join(CONFIG_DIR, "sessions");
 
 export const DEFAULT_CLOUD_URL = "https://dernon.com/api/v1";
-export const DEFAULT_LOCAL_URL = "http://127.0.0.1:11434/v1";
 
 export const MODEL_TIERS = {
   lite: { id: "dernon-lite", label: "Dernon Lite · Fast" },
@@ -25,11 +24,8 @@ function ensureDirs() {
 export function loadConfig() {
   ensureDirs();
   const base = {
-    mode: "cloud", // "cloud" | "local"
     apiUrl: process.env.DERNON_API_URL || DEFAULT_CLOUD_URL,
     apiKey: process.env.DERNON_API_KEY || "",
-    localUrl: process.env.DERNON_LOCAL_URL || DEFAULT_LOCAL_URL,
-    localModel: process.env.DERNON_LOCAL_MODEL || "dernon",
     tier: "core",
     userName: os.userInfo().username || "Developer",
     autoApproveEdits: false,
@@ -48,11 +44,8 @@ export function loadConfig() {
 export function saveConfig(cfg) {
   ensureDirs();
   const toWrite = {
-    mode: cfg.mode || "cloud",
     apiUrl: cfg.apiUrl || DEFAULT_CLOUD_URL,
     apiKey: cfg.apiKey || "",
-    localUrl: cfg.localUrl || DEFAULT_LOCAL_URL,
-    localModel: cfg.localModel || "dernon",
     tier: cfg.tier || "core",
     userName: cfg.userName || os.userInfo().username || "Developer",
     autoApproveEdits: Boolean(cfg.autoApproveEdits),
@@ -64,7 +57,7 @@ export function saveConfig(cfg) {
 }
 
 export function activeEndpoint(cfg) {
-  const raw = (cfg.mode === "local" ? cfg.localUrl : cfg.apiUrl) || DEFAULT_CLOUD_URL;
+  const raw = cfg.apiUrl || DEFAULT_CLOUD_URL;
   const clean = raw.replace(/\/+$/, "");
   if (clean.endsWith("/chat/completions")) return clean;
   if (clean.endsWith("/v1")) return `${clean}/chat/completions`;
@@ -72,14 +65,11 @@ export function activeEndpoint(cfg) {
 }
 
 export function activeModelId(cfg) {
-  if (cfg.mode === "local") return cfg.localModel || "dernon";
   return (MODEL_TIERS[cfg.tier] || MODEL_TIERS.core).id;
 }
 
 export function activeModelLabel(cfg) {
-  if (cfg.mode === "local") return `${cfg.localModel || "dernon"} · Local Zero-Trace`;
-  const tier = MODEL_TIERS[cfg.tier] || MODEL_TIERS.core;
-  return `${tier.label}`;
+  return (MODEL_TIERS[cfg.tier] || MODEL_TIERS.core).label;
 }
 
 export function loadProjectMemory(cwd) {

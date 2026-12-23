@@ -6,8 +6,6 @@ import { execSync } from "node:child_process";
 import {
   VERSION,
   MODEL_TIERS,
-  DEFAULT_CLOUD_URL,
-  DEFAULT_LOCAL_URL,
   loadConfig,
   saveConfig,
   loadProjectMemory,
@@ -21,15 +19,13 @@ import { C, renderWelcomeBox } from "../src/ui.js";
 import { runAgentTurn } from "../src/agent.js";
 
 function parseArgs(argv) {
-  const out = { prompt: "", version: false, help: false, local: false, model: "", url: "" };
+  const out = { prompt: "", version: false, help: false, model: "" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "-v" || a === "--version") out.version = true;
     else if (a === "-h" || a === "--help") out.help = true;
-    else if (a === "--local") out.local = true;
     else if ((a === "-p" || a === "--prompt") && argv[i + 1]) out.prompt = argv[++i];
     else if ((a === "-m" || a === "--model") && argv[i + 1]) out.model = argv[++i];
-    else if (a === "--url" && argv[i + 1]) out.url = argv[++i];
   }
   return out;
 }
@@ -40,9 +36,7 @@ ${C.bold}${C.brandBright}Dernon Code v${VERSION}${C.reset} ${C.muted}— Autonom
 
 ${C.bold}Slash commands:${C.reset}
   ${C.brand}/login${C.reset}                 Connect your Dernon API Key from dernon.com
-  ${C.brand}/local [url] [model]${C.reset}   Switch to 100% offline local mode (Ollama / llama.cpp)
-  ${C.brand}/cloud [url]${C.reset}           Switch back to Dernon Cloud (https://dernon.com/api/v1)
-  ${C.brand}/model [lite|core|max]${C.reset} Change model strength
+  ${C.brand}/model [lite|core|max]${C.reset} Switch model strength (Lite / Core / Max)
   ${C.brand}/resume${C.reset}                List and resume a previous coding session
   ${C.brand}/review${C.reset}                Run AI security & code review on current git diff
   ${C.brand}/diff${C.reset}                  Show current git diff summary
@@ -68,14 +62,8 @@ async function main() {
 
   const cwd = process.cwd();
   const cfg = loadConfig();
-  if (args.local) cfg.mode = "local";
-  if (args.url) {
-    if (cfg.mode === "local") cfg.localUrl = args.url;
-    else cfg.apiUrl = args.url;
-  }
-  if (args.model) {
-    if (MODEL_TIERS[args.model]) cfg.tier = args.model;
-    else cfg.localModel = args.model;
+  if (args.model && MODEL_TIERS[args.model.toLowerCase()]) {
+    cfg.tier = args.model.toLowerCase();
   }
 
   const state = {
@@ -84,10 +72,9 @@ async function main() {
     session: { id: createSessionId(), cwd, title: "", messages: [] },
   };
 
-  // One-shot non-interactive mode: `dernon -p "explain this project"`
   if (args.prompt) {
     await runAgentTurn(args.prompt, state, {
-      askConfirm: async () => "n", // non-interactive mode never mutates files without explicit flag
+      askConfirm: async () => "n",
     });
     saveSession(state.session);
     process.exit(0);
@@ -149,45 +136,15 @@ async function main() {
         return true;
       }
       const name = (await ask(`${C.brand}Your first name [${cfg.userName}]: ${C.reset}`)).trim();
-      cfg.mode = "cloud";
       cfg.apiKey = key;
       if (name) cfg.userName = name;
       saveConfig(cfg);
-      console.log(`${C.green}✓ Saved credentials to ~/.dernon/config.json (Cloud mode active).${C.reset}\n`);
-      return true;
-    }
-
-    if (cmd === "/local") {
-      cfg.mode = "local";
-      if (rest[0]) cfg.localUrl = rest[0];
-      if (rest[1]) cfg.localModel = rest[1];
-      saveConfig(cfg);
-      console.log(
-        `${C.green}✓ Switched to Local Zero-Trace Mode:${C.reset} ${C.cyan}${cfg.localUrl || DEFAULT_LOCAL_URL}${C.reset} (${cfg.localModel})\n`
-      );
-      return true;
-    }
-
-    if (cmd === "/cloud") {
-      cfg.mode = "cloud";
-      if (rest[0]) cfg.apiUrl = rest[0];
-      saveConfig(cfg);
-      console.log(`${C.green}✓ Switched to Dernon Cloud:${C.reset} ${C.cyan}${cfg.apiUrl || DEFAULT_CLOUD_URL}${C.reset}\n`);
+      console.log(`${C.green}✓ Connected to Dernon Cloud (~/.dernon/config.json).${C.reset}\n`);
       return true;
     }
 
     if (cmd === "/model") {
       const m = (rest[0] || "").toLowerCase();
-      if (cfg.mode === "local") {
-        if (!m) {
-          console.log(`${C.muted}Current local model: ${C.text}${cfg.localModel}${C.reset}. Usage: /model <model-name>\n`);
-          return true;
-        }
-        cfg.localModel = rest[0];
-        saveConfig(cfg);
-        console.log(`${C.green}✓ Local model set to ${cfg.localModel}${C.reset}\n`);
-        return true;
-      }
       if (!MODEL_TIERS[m]) {
         console.log(`${C.muted}Choose: ${C.text}/model lite${C.muted} | ${C.text}/model core${C.muted} | ${C.text}/model max${C.reset}\n`);
         return true;
@@ -279,7 +236,6 @@ async function main() {
     return true;
   }
 
-  // Interactive prompt loop
   while (true) {
     let line;
     try {

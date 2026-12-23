@@ -47,10 +47,8 @@ async function callModelAPI(cfg, messages) {
   const endpoint = activeEndpoint(cfg);
   const model = activeModelId(cfg);
   const headers = { "content-type": "application/json" };
-  if (cfg.mode === "cloud" && cfg.apiKey) {
+  if (cfg.apiKey) {
     headers.authorization = `Bearer ${cfg.apiKey}`;
-  } else if (cfg.mode === "local" && process.env.DERNON_LOCAL_KEY) {
-    headers.authorization = `Bearer ${process.env.DERNON_LOCAL_KEY}`;
   }
 
   const body = {
@@ -69,10 +67,7 @@ async function callModelAPI(cfg, messages) {
     res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: ctrl.signal });
   } catch (e) {
     clearTimeout(timer);
-    if (cfg.mode === "local") {
-      throw new Error(`Cannot reach local server at ${endpoint}. Start Ollama/llama.cpp or run /cloud.`);
-    }
-    throw new Error(`Network error reaching ${endpoint}: ${e.message}`);
+    throw new Error(`Network error reaching Dernon API (${endpoint}): ${e.message}`);
   }
   clearTimeout(timer);
 
@@ -80,7 +75,7 @@ async function callModelAPI(cfg, messages) {
   if (!res.ok) {
     const msg = data?.error?.message || data?.error || `HTTP ${res.status}`;
     if (res.status === 401) {
-      throw new Error("Unauthorized — run /login with an API Key from https://dernon.com/app (Settings -> API Keys), or /local for offline mode.");
+      throw new Error("Unauthorized — run /login with your API Key from https://dernon.com/app (Settings -> API Keys).");
     }
     throw new Error(String(msg));
   }
@@ -89,9 +84,9 @@ async function callModelAPI(cfg, messages) {
 
 export async function runAgentTurn(userText, state, { askConfirm }) {
   const { cfg, cwd, session } = state;
-  if (cfg.mode === "cloud" && !cfg.apiKey) {
+  if (!cfg.apiKey) {
     console.log(
-      `\n${C.amber}Not logged in yet.${C.reset} Run ${C.bold}/login${C.reset} with a key from ${C.cyan}https://dernon.com/app${C.reset} (Settings -> API Keys), or run ${C.bold}/local${C.reset} for 100% offline local mode.\n`
+      `\n${C.amber}Not logged in yet.${C.reset} Run ${C.bold}/login${C.reset} with your API Key from ${C.cyan}https://dernon.com/app${C.reset} (Settings -> API Keys).\n`
     );
     return;
   }
