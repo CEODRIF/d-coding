@@ -58,20 +58,52 @@ function shortenPath(p, maxLen = 30) {
   return "…" + out.slice(-(maxLen - 1));
 }
 
-// Blocky pixel-art Dernon Mini mascot (inspired by Claude Code's pixel companion, in Dernon Emerald!)
+// Exact pixel-art Dernon mascot (chamfered corners, side notches, dark eyes, 4 legs + top-right '+')
+// Rendered via Unicode half-blocks (▀ / ▄ / █) with true-color FG+BG for crisp gapless pixels.
 function pixelMascotLines() {
-  const b = C.brand;
-  const h = C.brandBright;
-  const d = C.brandDim;
-  const e = C.text;
-  const r = C.reset;
-  return [
-    `   ${h}▄███████▄${r}   `,
-    ` ${b}▄█${r}${h}██${r}${e}▀${r}${h}███${r}${e}▀${r}${h}██${r}${b}█▄${r} `,
-    ` ${b}█████████████${r} `,
-    `   ${d}▀█${r}${b}█████${r}${d}█▀${r}   `,
-    `    ${d}▀${r}     ${d}▀${r}    `,
+  const grid = [
+    "..GGGGGGGGGG....G.",
+    ".GGGGGGGGGGGG..GGG",
+    ".GGGGGGGGGGGG...G.",
+    "..GGEEGGEEGG......",
+    ".GGGGGGGGGGGG.....",
+    ".GGGGGGGGGGGG.....",
+    ".GGGGGGGGGGGG.....",
+    "..GGGGGGGGGG......",
+    "...G.G..G.G.......",
+    "...G.G..G.G.......",
   ];
+  const fg = {
+    G: NO_COLOR ? "" : "\x1b[38;2;15;163;132m",
+    E: NO_COLOR ? "" : "\x1b[38;2;13;17;18m",
+  };
+  const bg = {
+    G: NO_COLOR ? "" : "\x1b[48;2;15;163;132m",
+    E: NO_COLOR ? "" : "\x1b[48;2;13;17;18m",
+  };
+  const rows = [];
+  for (let r = 0; r < grid.length; r += 2) {
+    const top = grid[r];
+    const bot = grid[r + 1] || ".".repeat(top.length);
+    let line = "";
+    for (let c = 0; c < top.length; c++) {
+      const t = top[c];
+      const b = bot[c];
+      if (t === "." && b === ".") {
+        line += " ";
+      } else if (t === b) {
+        line += `${fg[t]}█${C.reset}`;
+      } else if (t !== "." && b === ".") {
+        line += `${fg[t]}▀${C.reset}`;
+      } else if (t === "." && b !== ".") {
+        line += `${fg[b]}▄${C.reset}`;
+      } else {
+        line += `${fg[t]}${bg[b]}▀${C.reset}`;
+      }
+    }
+    rows.push(line);
+  }
+  return rows;
 }
 
 // Render the signature Claude Code v2.0.0-style 2-column dashboard for Dernon Code!
