@@ -1,0 +1,38 @@
+{
+  "name": "dernon-code",
+  "version": "1.0.0",
+  "description": "Dernon Code — Agentic terminal coding partner by Dernon Corporation. Works with Dernon Cloud or 100% offline local models.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "dernon": "./bin/dernon.js",
+    "dernon-code": "./bin/dernon.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "dernon",
+    "dernon-code",
+    "ai",
+    "coding-agent",
+    "cli",
+    "terminal",
+    "local-ai"
+  ],
+  "author": "Dernon Corporation <contact@dernon.com>",
+  "homepage": "https://dernon.com/code",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CEODRIF/dernon-code.git"
+  },
+  "scripts": {
+    "start": "node ./bin/dernon.js",
+    "test": "node ./test/smoke.test.js"
+  }
+}
